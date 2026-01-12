@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Digital Vision Companion</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4.0.2/dist/tesseract.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a1a;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            color: #fff;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            padding: 20px 40px;
+            border-radius: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+            background: linear-gradient(135deg, #00ff88, #00ccff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+            color: #aaa;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(20px);
+            border-radius: 20px;
+            padding: 30px;
+            max-width: 900px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .video-container {
+            position: relative;
+            background: #000;
+            border-radius: 15px;
+            overflow: hidden;
+            margin-bottom: 20px;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+        }
+
+        #video {
+            width: 100%;
+            display: block;
+            max-height: 500px;
+        }
+
+        #canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        .overlay-info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 15px;
+            padding: 20px;
+            color: white;
+            z-index: 10;
+            font-family: 'Segoe UI', sans-serif;
+        }
+
+        .overlay-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .overlay-title {
+            font-size: 1.5em;
+            font-weight: 600;
+            background: linear-gradient(135deg, #00ff88, #00ccff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .overlay-status {
+            font-size: 0.9em;
+            color: #aaa;
+            margin-bottom: 10px;
+        }
+
+        .overlay-warning {
+            background: rgba(255, 0, 0, 0.2);
+            border-left: 4px solid #ff0000;
+            padding: 10px;
+            border-radius: 8px;
+            margin-top: 10px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .overlay-warning.yellow {
+            background: rgba(255, 200, 0, 0.2);
+            border-left-color: #ffc800;
+        }
+
+        .overlay-warning.green {
+            background: rgba(0, 255, 100, 0.2);
+            border-left-color: #00ff64;
+        }
+
+        .distance-badge {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(10px);
+            border: 2px solid;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: 600;
+            font-size: 14px;
+            pointer-events: none;
+        }
+
+        .distance-badge.red {
+            border-color: #ff0000;
+            background: rgba(255, 0, 0, 0.3);
+        }
+
+        .distance-badge.yellow {
+            border-color: #ffc800;
+            background: rgba(255, 200, 0, 0.3);
+        }
+
+        .distance-badge.green {
+            border-color: #00ff64;
+            background: rgba(0, 255, 100, 0.3);
+        }
+
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .btn {
+            padding: 15px 25px;
+            font-size: 1.1em;
+            font-weight: 600;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.3), rgba(118, 75, 162, 0.3));
+            border: 1px solid rgba(102, 126, 234, 0.5);
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, rgba(0, 255, 136, 0.3), rgba(0, 204, 255, 0.3));
+            border: 1px solid rgba(0, 255, 136, 0.5);
+        }
+
+        .btn-warning {
+            background: linear-gradient(135deg, rgba(255, 200, 0, 0.3), rgba(255, 136, 0, 0.3));
+            border: 1px solid rgba(255, 200, 0, 0.5);
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, rgba(255, 0, 0, 0.3), rgba(255, 100, 100, 0.3));
+            border: 1px solid rgba(255, 0, 0, 0.5);
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(0,0,0,0.2);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .status {
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(10px);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            text-align: center;
+            font-weight: 600;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .detection-info {
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(10px);
+            padding: 20px;
+            border-radius: 10px;
+            color: white;
+            max-height: 200px;
+            overflow-y: auto;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .detection-info h3 {
+            margin-bottom: 10px;
+            color: #00ff88;
+        }
+
+        .detection-item {
+            padding: 8px;
+            margin: 5px 0;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 5px;
+            border-left: 4px solid #00ff88;
+        }
+
+        .mode-selector {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .mode-btn {
+            flex: 1;
+            min-width: 150px;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #00ff88;
+            font-weight: 600;
+        }
+
+        @media (max-width: 768px) {
+            .header h1 {
+                font-size: 1.8em;
+            }
+
+            .controls {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>👁️ Digital Vision Companion</h1>
+        <p>AI-Powered Assistive Vision System</p>
+    </div>
+
+    <div class="container">
+        <div id="loading" class="loading">Loading AI models...</div>
+
+        <div id="mainContent" style="display: none;">
+            <div class="mode-selector">
+                <button class="btn btn-success mode-btn" onclick="setMode('navigation')">Navigation Assistant</button>
+                <button class="btn btn-warning mode-btn" onclick="setMode('text')">Text Reading (OCR)</button>
+            </div>
+
+            <div class="video-container">
+                <video id="video" autoplay playsinline></video>
+                <canvas id="canvas"></canvas>
+                <div id="overlayInfo" class="overlay-info" style="display: none;">
+                    <div class="overlay-header">
+                        <span style="font-size: 1.5em;">👁️</span>
+                        <span class="overlay-title">AI Vision</span>
+                    </div>
+                    <div class="overlay-status" id="overlayStatus">Status: Active - Scanning</div>
+                    <div id="overlayObjects">Objects Detected: 0</div>
+                    <div id="overlayWarning"></div>
+                </div>
+            </div>
+
+            <div class="controls">
+                <button id="startBtn" class="btn btn-success" onclick="startCamera()">Start Camera</button>
+                <button id="stopBtn" class="btn btn-danger" onclick="stopCamera()" disabled>Stop Camera</button>
+                <button id="captureBtn" class="btn btn-warning" onclick="captureAndAnalyze()" disabled>Capture & Analyze</button>
+            </div>
+
+            <div class="status" id="status">Ready to start</div>
+
+            <div class="detection-info">
+                <h3>Detection Results</h3>
+                <div id="results">No detections yet. Start the camera and begin detection!</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let video, canvas, ctx;
+        let model = null;
+        let stream = null;
+        let currentMode = 'navigation';
+        let detectionInterval = null;
+
+        let lastSpokenMessage = '';
+        let lastSpeakTime = 0;
+        let voiceVolume = 1.0; // 0.0 - 1.0
+
+        // Gesture state
+        let tapCount = 0;
+        let tapTimer = null;
+        let lastTapX = 0;
+
+        let touchStartX = 0;
+        let touchStartY = 0;
+        let touchStartTime = 0;
+        let longPressTimer = null;
+        let longPressTriggered = false;
+
+        const synth = window.speechSynthesis;
+
+        async function init() {
+            video = document.getElementById('video');
+            canvas = document.getElementById('canvas');
+            ctx = canvas.getContext('2d');
+
+            try {
+                updateStatus('Loading TensorFlow model...');
+                model = await cocoSsd.load();
+                updateStatus('AI models loaded successfully!');
+                speak(
+                    'Digital Vision Companion ready. ' +
+                    'Double tap on the left side for navigation mode, right side for text reading mode. ' +
+                    'Triple tap to stop the camera, swipe up or down to change volume, and long press to repeat the last message.',
+                    true
+                );
+
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('mainContent').style.display = 'block';
+
+                setupGestures();
+            } catch (error) {
+                updateStatus('Error loading models: ' + error.message);
+                console.error(error);
+            }
+        }
+
+        function setupGestures() {
+            // Mouse / trackpad double-click anywhere
+            document.addEventListener('dblclick', (event) => {
+                handleModeGesture(event.clientX);
+            });
+
+            // Touch start for swipe + long press + 3-finger emergency
+            document.addEventListener('touchstart', (event) => {
+                if (!event.touches || event.touches.length === 0) return;
+
+                // Three-finger tap → emergency stop
+                if (event.touches.length >= 3) {
+                    emergencyStop();
+                    longPressTriggered = true;
+                    if (longPressTimer) clearTimeout(longPressTimer);
+                    return;
+                }
+
+                const touch = event.touches[0];
+                touchStartX = touch.clientX;
+                touchStartY = touch.clientY;
+                touchStartTime = Date.now();
+                longPressTriggered = false;
+
+                // Long press (one finger) → repeat last message
+                longPressTimer = setTimeout(() => {
+                    longPressTriggered = true;
+                    if (lastSpokenMessage) {
+                        speak('Repeating last message.', true);
+                        speak(lastSpokenMessage, true);
+                    } else {
+                        speak('No previous message to repeat.', true);
+                    }
+                }, 700); // 700ms hold for long press
+            }, { passive: true });
+
+            // Touch end for tap / double-tap / triple-tap / swipe / volume
+            document.addEventListener('touchend', (event) => {
+                if (longPressTimer) {
+                    clearTimeout(longPressTimer);
+                    longPressTimer = null;
+                }
+
+                // If long press already handled, ignore tap logic
+                if (longPressTriggered) {
+                    return;
+                }
+
+                const changed = event.changedTouches[0];
+                if (!changed) return;
+
+                const endX = changed.clientX;
+                const endY = changed.clientY;
+                const now = Date.now();
+                const dt = now - touchStartTime;
+
+                const dx = endX - touchStartX;
+                const dy = endY - touchStartY;
+                const absDx = Math.abs(dx);
+                const absDy = Math.abs(dy);
+
+                // Vertical swipe for volume control
+                // quick-ish (dt < 600ms), mostly vertical, and big enough movement
+                if (dt < 600 && absDy > 60 && absDy > absDx) {
+                    if (dy < 0) {
+                        // swipe up → volume up
+                        changeVolume(+0.1);
+                    } else {
+                        // swipe down → volume down
+                        changeVolume(-0.1);
+                    }
+                    // reset tap state
+                    tapCount = 0;
+                    if (tapTimer) {
+                        clearTimeout(tapTimer);
+                        tapTimer = null;
+                    }
+                    return;
+                }
+
+                // Otherwise, treat as taps (for double / triple tap)
+                const moveDistance = Math.sqrt(dx * dx + dy * dy);
+                if (moveDistance < 25 && dt < 300) {
+                    // short, small-move tap
+                    lastTapX = endX;
+                    tapCount++;
+
+                    if (tapTimer) {
+                        clearTimeout(tapTimer);
+                    }
+
+                    tapTimer = setTimeout(() => {
+                        if (tapCount === 1) {
+                            // single tap - no action
+                        } else if (tapCount === 2) {
+                            // double tap → mode switch + auto camera
+                            handleModeGesture(lastTapX);
+                        } else if (tapCount >= 3) {
+                            // triple tap → stop camera
+                            stopCamera();
+                        }
+                        tapCount = 0;
+                        tapTimer = null;
+                    }, 300); // window to detect multiple taps
+                }
+            }, { passive: true });
+        }
+
+        function handleModeGesture(clientX) {
+            const screenWidth = window.innerWidth || document.documentElement.clientWidth;
+            const half = screenWidth / 2;
+
+            if (clientX < half) {
+                setMode('navigation');
+            } else {
+                setMode('text');
+            }
+
+            // If camera is not running, start it automatically
+            if (!stream) {
+                speak('Starting camera', true);
+                startCamera();
+            }
+        }
+
+        function changeVolume(delta) {
+            voiceVolume = Math.min(1, Math.max(0, voiceVolume + delta));
+            const percent = Math.round(voiceVolume * 100);
+            const direction = delta > 0 ? 'increased' : 'decreased';
+            speak(`Volume ${direction} to ${percent} percent.`, true);
+        }
+
+        function emergencyStop() {
+            stopCamera();
+            updateStatus('Emergency stop activated');
+            speak('Emergency stop activated. Camera and detection stopped.', true);
+        }
+
+        function setMode(mode) {
+            currentMode = mode;
+            let modeText = '';
+            if (mode === 'text') {
+                modeText = 'Text Reading Mode';
+            } else if (mode === 'navigation') {
+                modeText = 'Navigation Mode';
+            }
+            updateStatus(modeText + ' activated');
+            speak(modeText, true);
+
+            if (detectionInterval) {
+                clearInterval(detectionInterval);
+                detectionInterval = null;
+            }
+
+            if (stream && mode === 'navigation') {
+                startNavigationDetection();
+            }
+        }
+
+        async function startCamera() {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'environment' }
+                });
+                video.srcObject = stream;
+
+                video.onloadedmetadata = () => {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                };
+
+                document.getElementById('startBtn').disabled = true;
+                document.getElementById('stopBtn').disabled = false;
+                document.getElementById('captureBtn').disabled = false;
+
+                updateStatus('Camera started - Ready for detection');
+                speak('Camera started', true);
+
+                if (currentMode === 'navigation') {
+                    startNavigationDetection();
+                }
+            } catch (error) {
+                updateStatus('Camera access denied: ' + error.message);
+                speak('Unable to access camera', true);
+            }
+        }
+
+        function stopCamera() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+                video.srcObject = null;
+            }
+
+            if (detectionInterval) {
+                clearInterval(detectionInterval);
+                detectionInterval = null;
+            }
+
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('stopBtn').disabled = true;
+            document.getElementById('captureBtn').disabled = true;
+
+            if (canvas && ctx) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+            updateStatus('Camera stopped');
+            speak('Camera stopped', true);
+        }
+
+        async function startNavigationDetection() {
+            if (currentMode !== 'navigation') return;
+
+            detectionInterval = setInterval(async () => {
+                if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                    await analyzeNavigation();
+                }
+            }, 1500);
+        }
+
+        async function analyzeNavigation() {
+            if (!model || currentMode !== 'navigation') return;
+
+            const predictions = await model.detect(video);
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Remove old distance badges
+            document.querySelectorAll('.distance-badge').forEach(el => el.remove());
+
+            const canvasWidth = canvas.width;
+            const canvasHeight = canvas.height;
+
+            const leftZone = canvasWidth * 0.33;
+            const rightZone = canvasWidth * 0.67;
+
+            let obstaclesInPath = {
+                left: [],
+                center: [],
+                right: []
+            };
+
+            let closestObstacle = null;
+            let minDistance = Infinity;
+
+            predictions.forEach(prediction => {
+                const [x, y, width, height] = prediction.bbox;
+                const objectCenterX = x + width / 2;
+                const objectArea = width * height;
+                const canvasArea = canvasWidth * canvasHeight;
+                const areaPercentage = (objectArea / canvasArea) * 100;
+
+                let distance = '';
+                let distanceMeters = 0;
+                let colorClass = 'green';
+
+                if (areaPercentage > 25) {
+                    distance = 'Very Close';
+                    distanceMeters = 0.3;
+                    colorClass = 'red';
+                } else if (areaPercentage > 15) {
+                    distance = 'Close';
+                    distanceMeters = 0.8;
+                    colorClass = 'red';
+                } else if (areaPercentage > 8) {
+                    distance = 'Medium';
+                    distanceMeters = 1.5;
+                    colorClass = 'yellow';
+                } else if (areaPercentage > 3) {
+                    distance = 'Far';
+                    distanceMeters = 3;
+                    colorClass = 'green';
+                } else {
+                    distance = 'Very Far';
+                    distanceMeters = 5;
+                    colorClass = 'green';
+                }
+
+                let boxColor;
+                if (colorClass === 'red') {
+                    boxColor = '#ff0000';
+                } else if (colorClass === 'yellow') {
+                    boxColor = '#ffc800';
+                } else {
+                    boxColor = '#00ff64';
+                }
+
+                ctx.strokeStyle = boxColor;
+                ctx.lineWidth = 3;
+                ctx.strokeRect(x, y, width, height);
+
+                ctx.font = 'bold 14px Arial';
+                const label = `${prediction.class} ${distanceMeters}m`;
+                const labelWidth = ctx.measureText(label).width;
+                const labelX = x;
+                const labelY = y > 20 ? y - 5 : y + 20;
+
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                ctx.fillRect(labelX - 2, labelY - 16, labelWidth + 4, 20);
+                ctx.fillStyle = boxColor;
+                ctx.fillText(label, labelX, labelY);
+
+                const videoContainer = document.querySelector('.video-container');
+                const badge = document.createElement('div');
+                badge.className = `distance-badge ${colorClass}`;
+                badge.textContent = `Distance: ${distanceMeters} m`;
+
+                const videoWidth = video.offsetWidth;
+                const videoHeight = video.offsetHeight;
+                const scaleX = videoWidth / canvas.width;
+                const scaleY = videoHeight / canvas.height;
+
+                badge.style.left = `${(x + width / 2) * scaleX}px`;
+                badge.style.top = `${(y + height + 10) * scaleY}px`;
+                badge.style.transform = 'translateX(-50%)';
+
+                videoContainer.appendChild(badge);
+
+                const obstacleInfo = {
+                    name: prediction.class,
+                    distance: distance,
+                    distanceMeters: distanceMeters,
+                    confidence: Math.round(prediction.score * 100),
+                    colorClass: colorClass
+                };
+
+                if (distanceMeters < minDistance) {
+                    minDistance = distanceMeters;
+                    closestObstacle = obstacleInfo;
+                }
+
+                if (objectCenterX < leftZone) {
+                    obstaclesInPath.left.push(obstacleInfo);
+                } else if (objectCenterX > rightZone) {
+                    obstaclesInPath.right.push(obstacleInfo);
+                } else {
+                    obstaclesInPath.center.push(obstacleInfo);
+                }
+            });
+
+            obstaclesInPath.center.sort((a, b) => a.distanceMeters - b.distanceMeters);
+            obstaclesInPath.left.sort((a, b) => a.distanceMeters - b.distanceMeters);
+            obstaclesInPath.right.sort((a, b) => a.distanceMeters - b.distanceMeters);
+
+            const overlayInfo = document.getElementById('overlayInfo');
+            const overlayObjects = document.getElementById('overlayObjects');
+            const overlayWarning = document.getElementById('overlayWarning');
+
+            overlayInfo.style.display = 'block';
+            overlayObjects.textContent = `Objects Detected: ${predictions.length}`;
+
+            let navigationMessage = '';
+            let resultsHTML = '';
+            let warningHTML = '';
+
+            const hasObstacles = predictions.length > 0;
+
+            if (!hasObstacles) {
+                navigationMessage = 'Path is clear. Safe to move forward.';
+                resultsHTML = '<div class="detection-item" style="border-left-color: #00ff64;">✅ Path Clear - Safe to proceed</div>';
+                overlayWarning.innerHTML = '';
+            } else {
+                if (closestObstacle) {
+                    const warningClass = closestObstacle.colorClass;
+                    let warningIcon = '⚠️';
+                    let warningText = '';
+
+                    if (closestObstacle.colorClass === 'red') {
+                        warningIcon = '🛑';
+                        warningText = `STOP! ${closestObstacle.name} very close (${closestObstacle.distanceMeters}m)`;
+                    } else if (closestObstacle.colorClass === 'yellow') {
+                        warningIcon = '⚠️';
+                        warningText = `Caution: ${closestObstacle.name} at ${closestObstacle.distanceMeters}m`;
+                    } else {
+                        warningIcon = '✓';
+                        warningText = `${closestObstacle.name} detected at safe distance (${closestObstacle.distanceMeters}m)`;
+                    }
+
+                    warningHTML = `<div class="overlay-warning ${warningClass}">
+                        <span style="font-size: 1.2em;">${warningIcon}</span>
+                        <span>${warningText}</span>
+                    </div>`;
+                }
+
+                if (obstaclesInPath.center.length > 0) {
+                    const mainObstacle = obstaclesInPath.center[0];
+                    let action = '';
+                    if (mainObstacle.colorClass === 'red') {
+                        action = 'Emergency stop and change direction';
+                        navigationMessage = `STOP! ${mainObstacle.name} detected directly ahead at ${mainObstacle.distanceMeters} meters. `;
+                    } else if (mainObstacle.colorClass === 'yellow') {
+                        action = 'Slow down and prepare to avoid';
+                        navigationMessage = `Warning! ${mainObstacle.name} detected ahead at ${mainObstacle.distanceMeters} meters. `;
+                    } else {
+                        action = 'Monitor and continue with caution';
+                        navigationMessage = `${mainObstacle.name} detected ahead at ${mainObstacle.distanceMeters} meters. `;
+                    }
+
+                    resultsHTML += `<div class="detection-item" style="border-left-color: ${mainObstacle.colorClass === 'red' ? '#ff0000' : mainObstacle.colorClass === 'yellow' ? '#ffc800' : '#00ff64'};">
+                        <strong>⚠️ CENTER PATH - OBSTACLE DETECTED</strong><br>`;
+
+                    obstaclesInPath.center.forEach(obs => {
+                        const emoji = obs.colorClass === 'red' ? '🔴' : obs.colorClass === 'yellow' ? '🟡' : '🟢';
+                        resultsHTML += `${emoji} ${obs.name} - ${obs.distance} (~${obs.distanceMeters}m) - ${obs.confidence}% confidence<br>`;
+                    });
+                    resultsHTML += `<strong>Action: ${action}</strong></div>`;
+
+                    if (obstaclesInPath.left.length === 0 && obstaclesInPath.right.length > 0) {
+                        navigationMessage += 'Suggest moving left to avoid.';
+                    } else if (obstaclesInPath.right.length === 0 && obstaclesInPath.left.length > 0) {
+                        navigationMessage += 'Suggest moving right to avoid.';
+                    } else if (obstaclesInPath.left.length === 0 && obstaclesInPath.right.length === 0) {
+                        navigationMessage += 'Both sides are clear.';
+                    } else {
+                        navigationMessage += 'Obstacles on both sides. Please stop.';
+                    }
+                } else {
+                    navigationMessage = 'Center path is clear. ';
+                    resultsHTML += '<div class="detection-item" style="border-left-color: #00ff64;"><strong>✅ CENTER PATH: Clear</strong></div>';
+                }
+
+                if (obstaclesInPath.left.length > 0) {
+                    const leftObs = obstaclesInPath.left[0];
+                    navigationMessage += ` ${leftObs.name} on your left at ${leftObs.distanceMeters} meters.`;
+                    resultsHTML += `<div class="detection-item" style="border-left-color: #ffaa00;">
+                        <strong>⬅️ LEFT SIDE</strong><br>`;
+                    obstaclesInPath.left.forEach(obs => {
+                        const emoji = obs.colorClass === 'red' ? '🔴' : obs.colorClass === 'yellow' ? '🟡' : '🟢';
+                        resultsHTML += `${emoji} ${obs.name} - ${obs.distance} (~${obs.distanceMeters}m)<br>`;
+                    });
+                    resultsHTML += `</div>`;
+                }
+
+                if (obstaclesInPath.right.length > 0) {
+                    const rightObs = obstaclesInPath.right[0];
+                    navigationMessage += ` ${rightObs.name} on your right at ${rightObs.distanceMeters} meters.`;
+                    resultsHTML += `<div class="detection-item" style="border-left-color: #ffaa00;">
+                        <strong>➡️ RIGHT SIDE</strong><br>`;
+                    obstaclesInPath.right.forEach(obs => {
+                        const emoji = obs.colorClass === 'red' ? '🔴' : obs.colorClass === 'yellow' ? '🟡' : '🟢';
+                        resultsHTML += `${emoji} ${obs.name} - ${obs.distance} (~${obs.distanceMeters}m)<br>`;
+                    });
+                    resultsHTML += `</div>`;
+                }
+            }
+
+            overlayWarning.innerHTML = warningHTML;
+            document.getElementById('results').innerHTML = resultsHTML;
+            updateStatus(navigationMessage);
+            speak(navigationMessage);
+        }
+
+        async function captureAndAnalyze() {
+            if (!video.srcObject) return;
+
+            updateStatus('Capturing and analyzing...');
+
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            ctx.drawImage(video, 0, 0);
+
+            if (currentMode === 'text') {
+                await performOCR();
+            } else if (currentMode === 'navigation') {
+                await analyzeNavigation();
+            }
+        }
+
+        function cleanRecognizedText(rawText) {
+            if (!rawText) return '';
+
+            let text = rawText.replace(/[^\x20-\x7E\n]/g, '');
+            text = text.replace(/[|`~^_*+=<>]/g, '');
+            text = text.replace(/\s{2,}/g, ' ');
+
+            const lines = text
+                .split('\n')
+                .map(line => line.trim())
+                .filter(line => {
+                    if (!line) return false;
+                    const alnum = (line.match(/[A-Za-z0-9]/g) || []).length;
+                    const total = line.length;
+                    return alnum / total >= 0.4;
+                });
+
+            return lines.join('\n');
+        }
+
+        async function performOCR() {
+            try {
+                updateStatus('Reading text...');
+                speak('Reading text, please wait', true);
+
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                ctx.drawImage(video, 0, 0);
+
+                const imageData = canvas.toDataURL('image/png');
+
+                const { data } = await Tesseract.recognize(
+                    imageData,
+                    'eng',
+                    {
+                        tessedit_char_whitelist: '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.,!?;:\'"()[]- ',
+                        tessedit_char_blacklist: '@#$%^&*_/\\{}|`~<>=+',
+                        logger: m => {
+                            if (m.status === 'recognizing text') {
+                                updateStatus(`Processing: ${Math.round(m.progress * 100)}%`);
+                            }
+                        }
+                    }
+                );
+
+                if (data.confidence && data.confidence < 55) {
+                    document.getElementById('results').innerHTML =
+                        `<div class="detection-item">Text confidence too low. Please try again with clearer text.</div>`;
+                    updateStatus('Low confidence text detected');
+                    speak('Text is not clear enough to read', true);
+                    return;
+                }
+
+                const cleanText = cleanRecognizedText(data.text || '');
+
+                if (cleanText) {
+                    document.getElementById('results').innerHTML =
+                        `<div class="detection-item"><strong>Detected Text:</strong><br>${cleanText.replace(/\n/g, '<br>')}</div>`;
+                    updateStatus('Text detected and reading aloud');
+                    speak(cleanText);
+                } else {
+                    document.getElementById('results').innerHTML =
+                        `<div class="detection-item">No clear text detected. Please try again with clearer text.</div>`;
+                    updateStatus('No clear text found');
+                    speak('No clear text detected', true);
+                }
+            } catch (error) {
+                updateStatus('OCR Error: ' + error.message);
+                speak('Error reading text', true);
+                console.error(error);
+            }
+        }
+
+        function speak(text, force = false) {
+            const now = Date.now();
+
+            if (!force && text === lastSpokenMessage && (now - lastSpeakTime) < 5000) {
+                return;
+            }
+
+            lastSpokenMessage = text;
+            lastSpeakTime = now;
+
+            synth.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.rate = 0.9;
+            utterance.pitch = 1;
+            utterance.volume = voiceVolume;
+            synth.speak(utterance);
+        }
+
+        function updateStatus(message) {
+            document.getElementById('status').textContent = message;
+        }
+
+        window.onload = init;
+
+        window.addEventListener('beforeunload', () => {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+            }
+        });
+    </script>
+</body>
+</html>
