@@ -51,6 +51,17 @@ The interface is designed to be used via touch or mouse clicks without looking a
 
 ---
 
+## 👥 Team Members
+
+This project was collaboratively developed by:
+
+- **Bharath S B** — `bharath2957s`
+- **Mayur H R** — `Mayurhr`
+- **Harsha U P** — `LoneBeastHarsha`
+- **Karthik R**
+
+---
+
 ## 💻 How to Run Locally
 
 1.  **Clone or Download** this repository.
