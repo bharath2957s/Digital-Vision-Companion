@@ -1,4 +1,8 @@
-# 👁️ Digital Vision Companion
+<div align="center">
+
+# 👁️ Digital Vision Companion &nbsp; <a href="https://digital-vision-companion.web.app/"><img src="https://img.shields.io/badge/🚀%20TRY%20LIVE%20DEMO-00C853?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Try Digital Vision Companion Live"></a>
+
+</div>
 
 **An AI-Powered Assistive Vision System for the Visually Impaired.**
 
